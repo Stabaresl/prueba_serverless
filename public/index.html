@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Serverless Poll — Live</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #070709;
+      --surface:   #0e0e12;
+      --border:    #1c1c24;
+      --text:      #e8e8f0;
+      --muted:     #4a4a5a;
+      --accent:    #00ff88;
+      --accent2:   #0af;
+      --danger:    #ff4455;
+
+      --bar-A: #00ff88;
+      --bar-B: #00aaff;
+      --bar-C: #ffaa00;
+      --bar-D: #cc66ff;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      overflow: hidden;
+    }
+
+    /* Subtle grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,255,136,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,255,136,0.025) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .layout {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      height: 100vh;
+      padding: 32px 48px;
+      gap: 24px;
+    }
+
+    /* ── HEADER ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border: 1.5px solid var(--accent);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+    }
+
+    .brand-name {
+      font-family: 'Syne', sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .brand-name span { color: var(--accent); }
+
+    .live-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 68, 85, 0.12);
+      border: 1px solid rgba(255, 68, 85, 0.3);
+      border-radius: 100px;
+      padding: 6px 16px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--danger);
+      text-transform: uppercase;
+    }
+
+    .live-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--danger);
+      animation: blink 1s ease-in-out infinite;
+    }
+
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+    .header-stats {
+      display: flex;
+      gap: 24px;
+      align-items: center;
+    }
+
+    .hstat {
+      text-align: right;
+    }
+
+    .hstat-val {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      line-height: 1;
+    }
+
+    .hstat-label {
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+      margin-top: 2px;
+    }
+
+    .hstat-sep { width: 1px; height: 32px; background: var(--border); }
+
+    /* ── MAIN ── */
+    main {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 24px;
+      min-height: 0;
+    }
+
+    /* Question + bars */
+    .bars-section {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .question-text {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(22px, 3vw, 36px);
+      font-weight: 800;
+      line-height: 1.2;
+      letter-spacing: -0.03em;
+      color: var(--text);
+    }
+
+    .bars-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      flex: 1;
+    }
+
+    .bar-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .bar-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .bar-option {
+      font-size: 13px;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+
+    .bar-option strong {
+      color: var(--text);
+      margin-right: 6px;
+      font-weight: 500;
+    }
+
+    .bar-right {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .bar-pct {
+      font-size: 20px;
+      font-weight: 700;
+      font-family: 'Syne', sans-serif;
+      min-width: 48px;
+      text-align: right;
+    }
+
+    .bar-count {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .bar-track {
+      height: 36px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 5px;
+      transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 10px;
+    }
+
+    .bar-fill::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 60%, rgba(255,255,255,0.04));
+    }
+
+    /* ── SIDE PANEL ── */
+    .side-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+
+    .panel-card-title {
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+
+    /* Log terminal */
+    .log-terminal {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .log-line {
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .log-line.ok   { color: var(--accent); }
+    .log-line.info { color: var(--accent2); }
+    .log-line.err  { color: var(--danger); }
+
+    /* QR placeholder */
+    .qr-block {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .qr-frame {
+      width: 120px; height: 120px;
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    /* Fake QR pattern */
+    .qr-frame canvas { image-rendering: pixelated; }
+
+    .qr-url {
+      font-size: 12px;
+      color: var(--accent);
+      letter-spacing: 0.02em;
+    }
+
+    .qr-hint {
+      font-size: 10px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    /* Serverless anatomy callout */
+    .anatomy {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .anatomy-step {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+    }
+
+    .step-num {
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .step-arrow { color: var(--muted); font-size: 9px; }
+
+    .step-label { color: var(--text); font-size: 11px; }
+    .step-sub   { color: var(--muted); font-size: 10px; display: block; }
+
+    /* Connector line */
+    .anatomy-step + .anatomy-step::before {
+      content: '';
+    }
+
+    /* ── FOOTER ── */
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
+    }
+
+    .fn-path {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .fn-path span { color: var(--accent2); }
+
+    .ticker {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ticker-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: blink 2s ease-in-out infinite;
+    }
+
+    .refresh-countdown { color: var(--accent); font-weight: 500; }
+
+    /* Leading bar highlight */
+    .bar-item.leading .bar-pct { color: var(--accent); }
+    .bar-item.leading .bar-option strong { color: var(--accent); }
+
+    /* Animate in */
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: none; }
+    }
+
+    .layout { animation: slideIn 0.5s ease both; }
+  </style>
+</head>
+<body>
+
+<div class="layout">
+
+  <!-- HEADER -->
+  <header>
+    <div class="brand">
+      <div class="brand-icon">λ</div>
+      <span class="brand-name">serverless<span>poll</span></span>
+    </div>
+
+    <div class="live-pill">
+      <div class="live-dot"></div>
+      En vivo
+    </div>
+
+    <div class="header-stats">
+      <div class="hstat">
+        <div class="hstat-val" id="stat-total">0</div>
+        <div class="hstat-label">VOTOS TOTALES</div>
+      </div>
+      <div class="hstat-sep"></div>
+      <div class="hstat">
+        <div class="hstat-val" id="stat-fns">0</div>
+        <div class="hstat-label">FUNCIONES INVOCADAS</div>
+      </div>
+      <div class="hstat-sep"></div>
+      <div class="hstat">
+        <div class="hstat-val" id="stat-cost">$0.000000</div>
+        <div class="hstat-label">COSTO TOTAL</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN -->
+  <main>
+
+    <!-- BARS -->
+    <div class="bars-section">
+      <div class="question-text">¿Cuál es el mayor beneficio de la arquitectura Serverless?</div>
+
+      <div class="bars-list" id="bars-list">
+        <!-- Rendered by JS -->
+      </div>
+    </div>
+
+    <!-- SIDE PANEL -->
+    <div class="side-panel">
+
+      <!-- QR Code -->
+      <div class="panel-card">
+        <div class="panel-card-title">Escanea y vota</div>
+        <div class="qr-block">
+          <div class="qr-frame">
+            <canvas id="qr-canvas" width="120" height="120"></canvas>
+          </div>
+          <div class="qr-url" id="vote-url">tu-app.vercel.app/vote</div>
+          <div class="qr-hint">Abre desde tu celular y vota</div>
+        </div>
+      </div>
+
+      <!-- Flujo serverless -->
+      <div class="panel-card">
+        <div class="panel-card-title">Flujo de ejecución</div>
+        <div class="anatomy">
+          <div class="anatomy-step">
+            <div class="step-num">1</div>
+            <div>
+              <span class="step-label">Tu celular</span>
+              <span class="step-sub">POST /api/vote</span>
+            </div>
+          </div>
+          <div class="anatomy-step">
+            <div class="step-num">2</div>
+            <div>
+              <span class="step-label">Vercel Edge Network</span>
+              <span class="step-sub">Instancia creada en ~50ms</span>
+            </div>
+          </div>
+          <div class="anatomy-step">
+            <div class="step-num">3</div>
+            <div>
+              <span class="step-label">Función serverless</span>
+              <span class="step-sub">vote.js ejecuta y termina</span>
+            </div>
+          </div>
+          <div class="anatomy-step">
+            <div class="step-num">4</div>
+            <div>
+              <span class="step-label">Supabase (BaaS)</span>
+              <span class="step-sub">INSERT → tabla votes</span>
+            </div>
+          </div>
+          <div class="anatomy-step">
+            <div class="step-num">5</div>
+            <div>
+              <span class="step-label">Esta pantalla</span>
+              <span class="step-sub">Polling cada 2s → actualiza</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Log terminal -->
+      <div class="panel-card" style="flex:1">
+        <div class="panel-card-title">Function log</div>
+        <div class="log-terminal" id="log-terminal">
+          <div class="log-line info">→ connecting to supabase...</div>
+          <div class="log-line ok">→ connected. waiting for votes.</div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="fn-path">
+      <span>vercel edge</span> · <span style="color:var(--muted)">POST</span> <span>/api/vote</span> · GET <span>/api/results</span>
+    </div>
+    <div class="ticker">
+      <div class="ticker-dot"></div>
+      Actualizando en <span class="refresh-countdown" id="countdown">2s</span>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+// ── CONFIG ──────────────────────────────────────────────────
+// Cambia esta URL cuando hagas deploy en Vercel
+const API_BASE = window.location.origin;
+const POLL_INTERVAL = 2000; // ms
+
+const OPTIONS = [
+  { id: 'A', label: 'Sin gestión de servidores', color: '#00ff88' },
+  { id: 'B', label: 'Escalado automático',        color: '#00aaff' },
+  { id: 'C', label: 'Pago solo por ejecución',    color: '#ffaa00' },
+  { id: 'D', label: 'Velocidad de desarrollo',    color: '#cc66ff' },
+];
+
+// ── STATE ────────────────────────────────────────────────────
+let prevCounts = { A: 0, B: 0, C: 0, D: 0 };
+let totalFnCalls = 0;
+let countdown = 2;
+
+// ── RENDER BARS ──────────────────────────────────────────────
+function renderBars(counts, total) {
+  const container = document.getElementById('bars-list');
+  const maxVotes = Math.max(...Object.values(counts), 1);
+
+  container.innerHTML = OPTIONS.map(opt => {
+    const v = counts[opt.id] || 0;
+    const pct = total === 0 ? 0 : Math.round(v / total * 100);
+    const isLeading = v === maxVotes && v > 0;
+
+    return `
+      <div class="bar-item ${isLeading ? 'leading' : ''}">
+        <div class="bar-meta">
+          <div class="bar-option">
+            <strong>${opt.id}.</strong>${opt.label}
+          </div>
+          <div class="bar-right">
+            <div class="bar-pct" style="color:${isLeading ? opt.color : 'var(--text)'}">${pct}%</div>
+            <div class="bar-count">${v} votos</div>
+          </div>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill" style="width:${Math.max(pct,0)}%;background:${opt.color};opacity:0.85"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ── LOG ──────────────────────────────────────────────────────
+function appendLog(text, type = '') {
+  const terminal = document.getElementById('log-terminal');
+  const lines = terminal.querySelectorAll('.log-line');
+  if (lines.length >= 8) lines[0].remove();
+
+  const div = document.createElement('div');
+  div.className = 'log-line ' + type;
+  div.textContent = text;
+  terminal.appendChild(div);
+}
+
+// ── POLL RESULTS ─────────────────────────────────────────────
+async function fetchResults() {
+  try {
+    const res = await fetch(`${API_BASE}/api/results`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+
+    const counts = data.counts || { A: 0, B: 0, C: 0, D: 0 };
+    const total  = data.total || 0;
+
+    // Detect new votes and log them
+    OPTIONS.forEach(opt => {
+      const diff = (counts[opt.id] || 0) - (prevCounts[opt.id] || 0);
+      if (diff > 0) {
+        const ms = 40 + Math.floor(Math.random() * 100);
+        appendLog(`→ POST /api/vote {"option":"${opt.id}"} 200 OK ${ms}ms`, 'ok');
+        totalFnCalls += diff;
+      }
+    });
+
+    prevCounts = { ...counts };
+
+    // Update UI
+    renderBars(counts, total);
+    document.getElementById('stat-total').textContent = total;
+    document.getElementById('stat-fns').textContent = totalFnCalls;
+    document.getElementById('stat-cost').textContent =
+      '$' + (totalFnCalls * 0.0000002).toFixed(6);
+
+  } catch (err) {
+    appendLog(`✗ error: ${err.message}`, 'err');
+  }
+}
+
+// ── COUNTDOWN TICKER ─────────────────────────────────────────
+function startCountdown() {
+  countdown = 2;
+  const el = document.getElementById('countdown');
+  const timer = setInterval(() => {
+    countdown--;
+    el.textContent = countdown + 's';
+    if (countdown <= 0) {
+      countdown = 2;
+      el.textContent = '2s';
+      clearInterval(timer);
+    }
+  }, 1000);
+}
+
+// ── QR CODE (minimal pixel art) ──────────────────────────────
+// Draws a decorative QR-like pattern (not scannable — replace with real QR lib)
+function drawFakeQR() {
+  const canvas = document.getElementById('qr-canvas');
+  const ctx = canvas.getContext('2d');
+  const size = 120;
+  const cell = 6;
+  const cols = Math.floor(size / cell);
+
+  ctx.fillStyle = '#070709';
+  ctx.fillRect(0, 0, size, size);
+
+  const pattern = [];
+  for (let r = 0; r < cols; r++) {
+    pattern[r] = [];
+    for (let c = 0; c < cols; c++) {
+      pattern[r][c] = Math.random() > 0.5 ? 1 : 0;
+    }
+  }
+
+  // Force finder patterns (top-left, top-right, bottom-left)
+  [[0,0],[0,cols-7],[cols-7,0]].forEach(([r0,c0]) => {
+    for (let r = r0; r < r0+7; r++) {
+      for (let c = c0; c < c0+7; c++) {
+        const border = r===r0||r===r0+6||c===c0||c===c0+6;
+        const inner  = r>=r0+2&&r<=r0+4&&c>=c0+2&&c<=c0+4;
+        pattern[r][c] = (border || inner) ? 1 : 0;
+      }
+    }
+  });
+
+  for (let r = 0; r < cols; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (pattern[r][c]) {
+        ctx.fillStyle = '#00ff88';
+        ctx.fillRect(c * cell, r * cell, cell - 1, cell - 1);
+      }
+    }
+  }
+}
+
+// ── INIT ─────────────────────────────────────────────────────
+renderBars({ A: 0, B: 0, C: 0, D: 0 }, 0);
+drawFakeQR();
+
+// Update vote URL with current domain
+document.getElementById('vote-url').textContent =
+  window.location.hostname + '/vote';
+
+// Poll loop
+fetchResults();
+setInterval(() => {
+  fetchResults();
+  startCountdown();
+}, POLL_INTERVAL);
+startCountdown();
+</script>
+</body>
+</html>

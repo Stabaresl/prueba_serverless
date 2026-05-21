@@ -1,0 +1,8 @@
+{
+  "name": "serverless-poll",
+  "version": "1.0.0",
+  "description": "Demo educativo de arquitectura serverless — exposición universitaria",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.39.0"
+  }
+}

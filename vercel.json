@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/vote", "destination": "/vote.html" },
+    { "source": "/",     "destination": "/index.html" }
+  ]
+}

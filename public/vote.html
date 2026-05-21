@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Votar — Serverless Poll</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #08080c;
+      --surface:  #111118;
+      --border:   #1e1e2a;
+      --text:     #ededf5;
+      --muted:    #44445a;
+      --accent:   #00ff88;
+      --accent-dim: rgba(0,255,136,0.12);
+
+      --opt-A: #00ff88;
+      --opt-B: #00aaff;
+      --opt-C: #ffaa00;
+      --opt-D: #cc66ff;
+    }
+
+    html {
+      height: 100%;
+      background: var(--bg);
+    }
+
+    body {
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 0 20px 40px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Glow blob behind everything */
+    body::before {
+      content: '';
+      position: fixed;
+      top: -20%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 300px;
+      height: 300px;
+      background: radial-gradient(circle, rgba(0,255,136,0.08) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    /* ── HEADER ── */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 28px;
+    }
+
+    .logo {
+      font-size: 13px;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+    }
+
+    .logo span { color: var(--accent); }
+
+    .live-tag {
+      font-size: 10px;
+      color: #ff4455;
+      border: 1px solid rgba(255,68,85,0.3);
+      border-radius: 100px;
+      padding: 4px 10px;
+      letter-spacing: 0.08em;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .live-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: #ff4455;
+      animation: blink 1s ease-in-out infinite;
+    }
+
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.15} }
+
+    /* ── QUESTION CARD ── */
+    .question-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+    }
+
+    .question-eyebrow {
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .question-text {
+      font-family: 'Syne', sans-serif;
+      font-size: 20px;
+      font-weight: 800;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+
+    /* ── OPTIONS ── */
+    .options-label {
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .options-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .option-btn {
+      width: 100%;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, transform 0.1s;
+      font-family: 'JetBrains Mono', monospace;
+      text-align: left;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .option-btn:active {
+      transform: scale(0.97);
+    }
+
+    .option-btn[data-id="A"] { --c: var(--opt-A); }
+    .option-btn[data-id="B"] { --c: var(--opt-B); }
+    .option-btn[data-id="C"] { --c: var(--opt-C); }
+    .option-btn[data-id="D"] { --c: var(--opt-D); }
+
+    .option-btn:hover:not(:disabled) {
+      border-color: var(--c);
+      background: rgba(255,255,255,0.03);
+    }
+
+    .option-btn.selected {
+      border-color: var(--c);
+      background: rgba(255,255,255,0.05);
+    }
+
+    .option-letter {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      flex-shrink: 0;
+      transition: border-color 0.15s, color 0.15s, background 0.15s;
+    }
+
+    .option-btn.selected .option-letter {
+      border-color: var(--c);
+      color: var(--c);
+      background: rgba(255,255,255,0.05);
+    }
+
+    .option-text {
+      font-size: 14px;
+      color: var(--text);
+      line-height: 1.35;
+    }
+
+    .option-check {
+      margin-left: auto;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: all 0.15s;
+    }
+
+    .option-btn.selected .option-check {
+      background: var(--c);
+      border-color: var(--c);
+    }
+
+    .option-check-inner {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #000;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+
+    .option-btn.selected .option-check-inner { opacity: 1; }
+
+    /* ── SUBMIT ── */
+    .submit-btn {
+      width: 100%;
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 12px;
+      padding: 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    .submit-btn:disabled {
+      opacity: 0.25;
+      cursor: default;
+    }
+
+    .submit-btn:not(:disabled):active {
+      transform: scale(0.97);
+    }
+
+    /* ── STATES ── */
+    #screen-vote   { display: flex; flex-direction: column; gap: 28px; }
+    #screen-loading { display: none; flex-direction: column; align-items: center; gap: 20px; padding: 40px 0; }
+    #screen-success { display: none; flex-direction: column; align-items: center; gap: 24px; padding: 20px 0; }
+    #screen-error   { display: none; flex-direction: column; align-items: center; gap: 16px; padding: 20px 0; }
+
+    .loading-ring {
+      width: 48px; height: 48px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-text {
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+    }
+
+    .loading-subtext {
+      font-size: 10px;
+      color: var(--muted);
+      opacity: 0.6;
+    }
+
+    .success-icon {
+      width: 64px; height: 64px;
+      border-radius: 50%;
+      background: rgba(0,255,136,0.1);
+      border: 2px solid var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+    }
+
+    .success-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--accent);
+      text-align: center;
+    }
+
+    .success-sub {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.6;
+      max-width: 280px;
+    }
+
+    .receipt {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .receipt-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+    }
+
+    .receipt-key { color: var(--muted); }
+    .receipt-val { color: var(--text); }
+    .receipt-val.green { color: var(--accent); }
+
+    .back-btn {
+      width: 100%;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      color: var(--muted);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .error-icon {
+      width: 56px; height: 56px;
+      border-radius: 50%;
+      background: rgba(255,68,85,0.1);
+      border: 2px solid #ff4455;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+    }
+
+    .error-text {
+      font-size: 13px;
+      color: #ff4455;
+      text-align: center;
+    }
+
+    .retry-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 24px;
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    /* ── FOOTER ── */
+    .page-footer {
+      font-size: 10px;
+      color: var(--muted);
+      text-align: center;
+      padding-top: 8px;
+      line-height: 1.7;
+    }
+
+    .page-footer .fn { color: rgba(0,255,136,0.5); }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- TOP BAR -->
+  <div class="top-bar">
+    <div class="logo">serverless<span>poll</span></div>
+    <div class="live-tag"><div class="live-dot"></div> LIVE</div>
+  </div>
+
+  <!-- ── SCREEN: VOTE ── -->
+  <div id="screen-vote">
+
+    <div class="question-card">
+      <div class="question-eyebrow">Pregunta de la sesión</div>
+      <div class="question-text">¿Cuál es el mayor beneficio de la arquitectura Serverless?</div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div class="options-label">Elige una opción</div>
+      <div class="options-list" id="options-list">
+        <!-- Rendered by JS -->
+      </div>
+    </div>
+
+    <button class="submit-btn" id="submit-btn" disabled onclick="submitVote()">
+      Enviar voto →
+    </button>
+
+    <div class="page-footer">
+      Tu voto dispara una función serverless<br>
+      <span class="fn">POST /api/vote · Vercel Edge Function</span>
+    </div>
+
+  </div>
+
+  <!-- ── SCREEN: LOADING ── -->
+  <div id="screen-loading">
+    <div class="loading-ring"></div>
+    <div style="text-align:center">
+      <div class="loading-text">Invocando función serverless...</div>
+      <div class="loading-subtext" style="margin-top:6px">POST /api/vote</div>
+    </div>
+  </div>
+
+  <!-- ── SCREEN: SUCCESS ── -->
+  <div id="screen-success">
+    <div class="success-icon">✓</div>
+    <div class="success-title">Voto registrado</div>
+    <div class="success-sub">Tu voto fue procesado por una función serverless y guardado en Supabase.</div>
+
+    <div class="receipt" id="receipt">
+      <div class="receipt-row">
+        <span class="receipt-key">Función</span>
+        <span class="receipt-val">POST /api/vote</span>
+      </div>
+      <div class="receipt-row">
+        <span class="receipt-key">Plataforma</span>
+        <span class="receipt-val">Vercel Edge</span>
+      </div>
+      <div class="receipt-row">
+        <span class="receipt-key">Opción</span>
+        <span class="receipt-val" id="receipt-option">—</span>
+      </div>
+      <div class="receipt-row">
+        <span class="receipt-key">Tiempo respuesta</span>
+        <span class="receipt-val green" id="receipt-time">—</span>
+      </div>
+      <div class="receipt-row">
+        <span class="receipt-key">Costo este request</span>
+        <span class="receipt-val green">~$0.0000002</span>
+      </div>
+      <div class="receipt-row">
+        <span class="receipt-key">Servidores gestionados</span>
+        <span class="receipt-val green">0</span>
+      </div>
+    </div>
+
+    <button class="back-btn" onclick="resetVote()">← Ver resultados en el proyector</button>
+  </div>
+
+  <!-- ── SCREEN: ERROR ── -->
+  <div id="screen-error">
+    <div class="error-icon">✕</div>
+    <div class="error-text" id="error-msg">Error al conectar con la función</div>
+    <button class="retry-btn" onclick="resetVote()">Intentar de nuevo</button>
+  </div>
+
+</div>
+
+<script>
+// ── CONFIG ───────────────────────────────────────────────────
+const API_BASE = window.location.origin;
+
+const OPTIONS = [
+  { id: 'A', label: 'Sin gestión de servidores' },
+  { id: 'B', label: 'Escalado automático' },
+  { id: 'C', label: 'Pago solo por ejecución' },
+  { id: 'D', label: 'Velocidad de desarrollo' },
+];
+
+let selected = null;
+
+// ── RENDER OPTIONS ───────────────────────────────────────────
+function renderOptions() {
+  const list = document.getElementById('options-list');
+  list.innerHTML = OPTIONS.map(opt => `
+    <button
+      class="option-btn"
+      data-id="${opt.id}"
+      onclick="selectOption('${opt.id}')"
+    >
+      <div class="option-letter">${opt.id}</div>
+      <div class="option-text">${opt.label}</div>
+      <div class="option-check">
+        <div class="option-check-inner"></div>
+      </div>
+    </button>
+  `).join('');
+}
+
+function selectOption(id) {
+  selected = id;
+  document.querySelectorAll('.option-btn').forEach(btn => {
+    btn.classList.toggle('selected', btn.dataset.id === id);
+  });
+  document.getElementById('submit-btn').disabled = false;
+}
+
+// ── SUBMIT ───────────────────────────────────────────────────
+async function submitVote() {
+  if (!selected) return;
+
+  showScreen('loading');
+  const startTime = Date.now();
+
+  try {
+    const res = await fetch(`${API_BASE}/api/vote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ option: selected }),
+    });
+
+    const elapsed = Date.now() - startTime;
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `HTTP ${res.status}`);
+    }
+
+    // Fill receipt
+    document.getElementById('receipt-option').textContent =
+      `${selected} — ${OPTIONS.find(o => o.id === selected)?.label}`;
+    document.getElementById('receipt-time').textContent = `${elapsed}ms`;
+
+    showScreen('success');
+
+  } catch (err) {
+    document.getElementById('error-msg').textContent =
+      'Error: ' + err.message;
+    showScreen('error');
+  }
+}
+
+// ── SCREENS ──────────────────────────────────────────────────
+function showScreen(name) {
+  ['vote','loading','success','error'].forEach(s => {
+    const el = document.getElementById(`screen-${s}`);
+    el.style.display = s === name ? 'flex' : 'none';
+  });
+}
+
+function resetVote() {
+  selected = null;
+  document.getElementById('submit-btn').disabled = true;
+  renderOptions();
+  showScreen('vote');
+}
+
+// ── INIT ─────────────────────────────────────────────────────
+renderOptions();
+showScreen('vote');
+</script>
+</body>
+</html>
